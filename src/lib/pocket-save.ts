@@ -4,6 +4,7 @@ const KEY = "pocket-sokai-v1";
 
 export type FitMode = "thumb" | "all";
 export type InputMode = "open" | "flag";
+export type Lang = "ja" | "en";
 
 export type Save = {
   version: 1;
@@ -12,6 +13,7 @@ export type Save = {
   mode: InputMode;
   fit: FitMode;
   diff: DiffId;
+  lang: Lang;
 };
 
 export const defaultSave = (): Save => ({
@@ -21,10 +23,15 @@ export const defaultSave = (): Save => ({
   mode: "open",
   fit: "thumb",
   diff: "easy",
+  lang: "ja",
 });
 
 function isDiff(value: unknown): value is DiffId {
   return value === "easy" || value === "normal" || value === "hard";
+}
+
+function isLang(value: unknown): value is Lang {
+  return value === "ja" || value === "en";
 }
 
 export function loadSave(): Save {
@@ -47,6 +54,7 @@ export function loadSave(): Save {
       mode: parsed.mode === "flag" ? "flag" : "open",
       fit: parsed.fit === "all" ? "all" : "thumb",
       diff: isDiff(parsed.diff) ? parsed.diff : "easy",
+      lang: isLang(parsed.lang) ? parsed.lang : "ja",
     };
   } catch {
     return defaultSave();
