@@ -2,7 +2,6 @@ export type DiffId = "easy" | "normal" | "hard";
 
 export type Difficulty = {
   id: DiffId;
-  label: string;
   cols: number;
   rows: number;
   mines: number;
@@ -10,13 +9,13 @@ export type Difficulty = {
 
 /** Phone-native widths: 8 columns so every cell stays a thumb target. */
 export const DIFFICULTIES: readonly Difficulty[] = [
-  { id: "easy", label: "かんたん", cols: 8, rows: 8, mines: 8 },
-  { id: "normal", label: "ふつう", cols: 8, rows: 14, mines: 18 },
-  { id: "hard", label: "むずかしい", cols: 8, rows: 20, mines: 33 },
+  { id: "easy", cols: 8, rows: 8, mines: 8 },
+  { id: "normal", cols: 8, rows: 14, mines: 18 },
+  { id: "hard", cols: 8, rows: 20, mines: 33 },
 ];
 
 export function difficulty(id: DiffId): Difficulty {
-  return DIFFICULTIES.find((d) => d.id === id) ?? DIFFICULTIES[0];
+  return DIFFICULTIES.find((d) => d.id === id) ?? DIFFICULTIES[0]!;
 }
 
 export type Cell = {
@@ -100,6 +99,11 @@ export function formatClock(ms: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+export function elapsedMs(board: Board, now: number): number {
+  if (board.startedAt == null) return 0;
+  return (board.endedAt ?? now) - board.startedAt;
+}
+
 function placeMines(board: Board, safe: number, rng: () => number): Cell[] {
   const total = board.cols * board.rows;
   const forbidden = new Set<number>([safe, ...neighborsOf(board.cols, board.rows, safe)]);
@@ -110,10 +114,12 @@ function placeMines(board: Board, safe: number, rng: () => number): Cell[] {
     for (let i = 0; i < total; i++) if (i !== safe) pool.push(i);
   }
   for (let i = 0; i < board.mines; i++) {
-    const j = i + Math.floor(rng() * (pool.length - i));
-    const tmp = pool[i];
+    const span = pool.length - i;
+    const offset = Math.min(span - 1, Math.floor(rng() * span));
+    const j = i + Math.max(0, offset);
+    const tmp = pool[i]!;
     pool[i] = pool[j]!;
-    pool[j] = tmp!;
+    pool[j] = tmp;
   }
   const mines = new Set(pool.slice(0, board.mines));
   const cells: Cell[] = board.cells.map((cell, i) => ({
@@ -204,7 +210,10 @@ function openMany(
       cell.open = true;
       continue;
     }
-    cells = cell.n === 0 ? flood(cells, board.cols, board.rows, i) : cells.map((c, idx) => (idx === i ? { ...c, open: true } : c));
+    cells =
+      cell.n === 0
+        ? flood(cells, board.cols, board.rows, i)
+        : cells.map((c, idx) => (idx === i ? { ...c, open: true } : c));
   }
   if (boom != null) {
     return {
@@ -248,12 +257,15 @@ export function reduce(
     if (flags !== cell.n) return { board, effect: "short" };
     const targets = neigh.filter((k) => {
       const near = board.cells[k];
-      return near && !near.open && !near.flag;
+      return Boolean(near && !near.open && !near.flag);
     });
     return openMany(board, targets, action.now, "chord");
   }
 
-  if (cell.open || cell.flag) return { board, effect: null };
+  if (cell.open) {
+    return reduce(board, { type: "chord", i: action.i, now: action.now }, rng);
+  }
+  if (cell.flag) return { board, effect: null };
 
   let cells = board.cells;
   let startedAt = board.startedAt;
